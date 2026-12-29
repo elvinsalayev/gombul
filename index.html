@@ -3,83 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gombul: birləşdir və böyüt</title>
-<link rel="icon" href="/gombul.png">
+<title>Gombul</title>
 <style>
-:root{--bg:#020805;--ink:#39ff88;--box:#04140b;color-scheme:dark}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;text-shadow:0 0 6px #39ff8888;display:flex;flex-direction:column;align-items:center;padding:12px;gap:8px}
-header{width:min(100%,400px,52vh);display:flex;justify-content:space-between;align-items:end}
-h1{font-size:2.2rem;line-height:1}
-canvas{width:min(100%,400px,52vh);aspect-ratio:2/3;background:var(--box) repeating-linear-gradient(0deg,transparent 0 3px,#39ff880d 3px 4px);border:4px solid var(--ink);border-top:0;box-shadow:0 0 24px #39ff8866;touch-action:none}
-p{text-align:center;max-width:400px}
-button{font:inherit;background:transparent;color:var(--ink);border:1px solid var(--ink);padding:8px 18px}
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 55%,#2a2150,#0b0914 70%);color-scheme:dark;font-family:"Trebuchet MS",system-ui,sans-serif;color:#d9d3f5}
+h1{position:fixed;top:2vh;width:100%;margin:0;text-align:center;font-size:clamp(64px,20vw,240px);color:#ff5d8f;pointer-events:none}
+canvas{position:fixed;inset:0;touch-action:none;cursor:pointer}
+footer{position:fixed;bottom:16px;width:100%;text-align:center}
+label{display:inline-block;background:#ff5d8f;color:#140c24;font-weight:bold;padding:10px 18px;border-radius:30px;cursor:pointer;margin-top:8px}
+input{display:none}
 </style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
 <body>
-<header><h1>&gt;gombul_</h1><div id="s"></div></header>
-<canvas id="c" width="400" height="600" aria-label="Oyun sahəsi"></canvas>
-<p id="m">Toxun və burax. Eyni gombullar birləşib böyüyür.</p>
-<button id="r">Yenidən başla</button>
-<a href="terminal.html" style="color:inherit">&gt; terminal</a>
-<script>
-const c=document.getElementById('c'),g=c.getContext('2d'),$=id=>document.getElementById(id);
-const R=[16,22,30,38,48,58,70,84,100],C=['#39ff88','#00e5ff','#b6ff00','#ff2bd6','#8a5cff','#ffe600','#ff8a00','#2d7bff','#ff3355'];
-let b,score,next,x=200,wait,over,best=0;
-try{best=+localStorage.gombul||0}catch(e){}
-const rnd=()=>Math.random()*4|0;
-function reset(){b=[];score=0;next=rnd();wait=0;over=false;$('m').textContent='Toxun və burax. Eyni gombullar birləşib böyüyür.'}
-function move(e){const r=c.getBoundingClientRect();x=(e.clientX-r.left)/r.width*400}
-const clamp=(v,r)=>Math.max(r,Math.min(400-r,v));
-c.onpointerdown=c.onpointermove=move;
-c.onpointerup=e=>{move(e);if(wait>0||over)return;b.push({x:clamp(x,R[next]),y:60,vx:0,vy:0,t:next,age:0});next=rnd();wait=30};
-$('r').onclick=reset;
-function step(){
- if(over)return;wait--;
- for(const a of b){a.age++;a.vy+=.35;a.vx*=.99;a.vy*=.99;a.x+=a.vx;a.y+=a.vy}
- for(let k=0;k<5;k++){
-  for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){
-   const p=b[i],q=b[j];if(p.dead||q.dead)continue;
-   let dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||.01,o=R[p.t]+R[q.t]-d;
-   if(o<=0)continue;
-   if(p.t==q.t&&p.t<8){
-    p.x+=dx/2;p.y+=dy/2;p.t++;p.vx=0;p.vy=-2;q.dead=true;score+=p.t*10;
-    if(p.t==8)$('m').textContent='Nəhəng Gombul yarandı! 🎉';
-    continue}
-   dx/=d;dy/=d;
-   const mp=R[p.t]**2,mq=R[q.t]**2,sp=mq/(mp+mq),sq=1-sp;
-   p.x-=dx*o*sp;p.y-=dy*o*sp;q.x+=dx*o*sq;q.y+=dy*o*sq;
-   const v=(q.vx-p.vx)*dx+(q.vy-p.vy)*dy;
-   if(v<0){p.vx+=dx*v*sp;p.vy+=dy*v*sp;q.vx-=dx*v*sq;q.vy-=dy*v*sq}
+<h1>gombul</h1>
+<footer>Toxun: atılsın. Sürüşdür: fırlansın.<br><label>Öz modelini seç (.glb)<input type="file" id="file" accept=".glb"></label></footer>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.insertBefore(renderer.domElement, document.querySelector('footer'));
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+
+const hero = new THREE.Group();
+scene.add(hero);
+
+// Müvəqqəti gombul
+function ball(color, r, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+let current = new THREE.Group();
+ball('#7b5cff', 1.2, 0, 0, 0, current);
+for (const s of [-1, 1]) {
+  ball('#ffffff', 0.27, s * 0.4, 0.35, 1.02, current);
+  ball('#1b1033', 0.13, s * 0.4, 0.35, 1.26, current);
+  ball('#ff8fb1', 0.16, s * 0.72, -0.05, 0.9, current);
+  ball('#7b5cff', 0.35, s * 0.55, -1.15, 0.25, current);
+}
+ball('#1b1033', 0.14, 0, -0.1, 1.17, current);
+hero.add(current);
+
+// İstifadəçinin modeli
+let mixer = null;
+document.getElementById('file').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const gltf = await new GLTFLoader().parseAsync(await f.arrayBuffer(), '');
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    const wrap = new THREE.Group();
+    wrap.add(model);
+    wrap.scale.setScalar(2.6 / Math.max(size.x, size.y, size.z));
+    hero.remove(current);
+    hero.add(current = wrap);
+    mixer = null;
+    if (gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(model);
+      mixer.clipAction(gltf.animations[0]).play();
+    }
+  } catch (err) {
+    alert('Model açılmadı: ' + err.message);
   }
-  for(const a of b){const r=R[a.t];
-   if(a.x<r||a.x>400-r){a.x=clamp(a.x,r);a.vx*=-.2}
-   if(a.y>600-r){a.y=600-r;a.vy*=-.2;a.vx*=.97}}
- }
- b=b.filter(a=>!a.dead);
- if(score>best){best=score;try{localStorage.gombul=best}catch(e){}}
- if(b.some(a=>a.age>120&&a.y-R[a.t]<90)){over=true;$('m').textContent='Qutu doldu! Xalın: '+score}
+};
+
+// Hərəkət
+let jump = 0, speed = 0, spin = 0, down = null, moved = 0, mx = 0, my = 0;
+const el = renderer.domElement;
+el.onpointerdown = (e) => { down = e.clientX; moved = 0; };
+addEventListener('pointerup', () => {
+  if (down !== null && moved < 6 && jump === 0) speed = 7;
+  down = null;
+});
+addEventListener('pointercancel', () => down = null);
+addEventListener('pointermove', (e) => {
+  mx = e.clientX / innerWidth - 0.5;
+  my = e.clientY / innerHeight - 0.5;
+  if (down === null) return;
+  spin += (e.clientX - down) * 0.01;
+  moved += Math.abs(e.clientX - down);
+  down = e.clientX;
+});
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.position.z = 8 * Math.max(1, 0.8 / camera.aspect);
+  camera.updateProjectionMatrix();
 }
-function ball(x,y,t){
- const r=R[t];
- g.fillStyle='#04140b';g.strokeStyle=C[t];g.lineWidth=3;g.shadowColor=C[t];g.shadowBlur=12;g.beginPath();g.arc(x,y,r-1.5,0,7);g.fill();g.stroke();
- g.fillStyle=C[t];
- for(const s of[-1,1]){g.beginPath();g.arc(x+s*r*.32,y-r*.1,r*.1,0,7);g.fill()}
- g.lineWidth=Math.max(1.5,r*.07);
- g.beginPath();g.arc(x,y+r*.1,r*.25,.3,2.84);g.stroke();g.shadowBlur=0;
-}
-let last=0,acc=0;
-function loop(t){
- acc+=Math.min(t-last,100);last=t;
- while(acc>16){step();acc-=16}
- g.clearRect(0,0,400,600);
- g.strokeStyle='#ff3355';g.lineWidth=2;g.setLineDash([8,8]);g.beginPath();g.moveTo(0,90);g.lineTo(400,90);g.stroke();g.setLineDash([]);
- b.forEach(a=>ball(a.x,a.y,a.t));
- if(!over){g.globalAlpha=wait>0?.3:1;ball(clamp(x,R[next]),50,next);g.globalAlpha=1}
- $('s').textContent='Xal: '+score+' | Rekord: '+best;
- requestAnimationFrame(loop);
-}
-reset();requestAnimationFrame(loop);
+addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  if (mixer) mixer.update(dt);
+  // atılma və cazibə
+  speed -= 18 * dt;
+  jump = Math.max(0, jump + speed * dt);
+  if (jump === 0) speed = 0;
+  // nəfəs alma və yumşaq sıxılma
+  const squash = jump > 0 ? 0.08 : Math.sin(t * 3) * 0.035;
+  hero.scale.set(1 - squash, 1 + squash, 1 - squash);
+  hero.position.y = jump - 0.4;
+  // siçana tərəf baxır
+  hero.rotation.y += (spin + mx * 0.8 - hero.rotation.y) * 0.1;
+  hero.rotation.x += (my * 0.3 - hero.rotation.x) * 0.1;
+  renderer.render(scene, camera);
+});
+// Saytdakı model.glb faylını avtomatik yüklə
+fetch('model.glb').then(async (r) => {
+  if (!r.ok) return;
+  const file = new File([await r.blob()], 'model.glb');
+  await document.getElementById('file').onchange({ target: { files: [file] } });
+  document.querySelector('label').style.display = 'none';
+}).catch(() => {});
 </script>
 </body>
 </html>
